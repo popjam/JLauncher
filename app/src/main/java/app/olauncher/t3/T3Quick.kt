@@ -134,6 +134,15 @@ object T3QuickRules {
         T3SideButton.CARD, T3SideButton.OVERLAY -> true
     }
 
+    fun asked(choice: T3SideButton, held: Boolean, bubble: Boolean): T3SideButton = when {
+        held -> T3SideButton.GLASS
+        bubble -> T3SideButton.CHAT
+        else -> choice
+    }
+
+    fun chatPress(recording: Boolean, writingOut: Boolean, sending: Boolean, covered: Boolean): T3KeyAction =
+        press(T3KeyState(overlay = covered, listening = recording, transcribing = writingOut || sending && !recording))
+
     fun toChat(recording: Boolean, writingOut: Boolean, sendAsked: Boolean): T3ToChat = when {
         recording -> T3ToChat.CANCEL
         writingOut && sendAsked -> T3ToChat.STAY

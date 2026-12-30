@@ -419,6 +419,22 @@ class ComposeBar(context: Context, doneKey: Boolean = false) : LinearLayout(cont
         return true
     }
 
+    fun type() {
+        box.requestFocus()
+        val keys = { box.post { (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(box, 0) } }
+        if (box.hasWindowFocus()) {
+            keys()
+            return
+        }
+        box.viewTreeObserver.addOnWindowFocusChangeListener(object : android.view.ViewTreeObserver.OnWindowFocusChangeListener {
+            override fun onWindowFocusChanged(has: Boolean) {
+                if (!has) return
+                box.viewTreeObserver.removeOnWindowFocusChangeListener(this)
+                keys()
+            }
+        })
+    }
+
     fun stopThenSend(action: () -> Unit = { onSend() }) {
         if (!recording) return
         writing = true

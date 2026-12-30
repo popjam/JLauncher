@@ -108,11 +108,18 @@ class ScreenshotAccess(private val fragment: Fragment) {
 
 internal object T3Overlay {
 
+    private val open = ArrayList<() -> Unit>()
+
+    val showing get() = open.isNotEmpty()
+
+    fun closeAll() = open.toList().forEach { it() }
+
     fun show(fragment: Fragment, page: PullDismissLayout, onGone: () -> Unit = {}): () -> Unit {
         val activity = fragment.requireActivity()
         val content = activity.findViewById<ViewGroup>(android.R.id.content)
         activity.currentFocus?.hideKeyboard()
         var closed = false
+        var listed: (() -> Unit)? = null
         lateinit var back: OnBackPressedCallback
         lateinit var watch: LifecycleEventObserver
         val owner = fragment.viewLifecycleOwner
@@ -122,9 +129,12 @@ internal object T3Overlay {
                 back.remove()
                 owner.lifecycle.removeObserver(watch)
                 content.removeView(page)
+                open.remove(listed)
                 onGone()
             }
         }
+        listed = close
+        open.add(close)
         back = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = close()
         }

@@ -1,6 +1,11 @@
 package app.olauncher.ui
 
+import android.app.role.RoleManager
 import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import app.olauncher.helper.FilePicking
 import app.olauncher.R
 import app.olauncher.helper.MyAccessibilityService
 import app.olauncher.helper.QuickKey
@@ -26,6 +31,7 @@ internal object QuickSheetSettings {
 
     const val PATH = "t3/assistant"
     const val PRIVATE_APPS = "pa.privateApps"
+    const val HOLD_HOME = "holdHome"
 
     fun title(context: Context) = context.getString(R.string.t3_quick_sheet)
 
@@ -61,7 +67,21 @@ internal object QuickSheetSettings {
             T3LineControl.Phone("pa.screenOnOpen", switch = true, show = T3LineShow())),
         T3PageLine("side/private-apps", context.getString(R.string.t3s_private_apps), context.getString(R.string.t3s_private_apps_info),
             T3LineControl.Phone(PRIVATE_APPS, switch = false, show = T3LineShow(count = "apps"))),
+        T3PageLine("side/hold-home", context.getString(R.string.t3s_hold_home), "", T3LineControl.Action(HOLD_HOME)),
     )))
+
+    fun holdsHome(context: Context): Boolean = runCatching {
+        if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
+        else Settings.Secure.getString(context.contentResolver, "assistant")?.startsWith(context.packageName + "/") == true
+    }.getOrDefault(false)
+
+    fun chooseAssistant(page: SettingsFragment) {
+        for (action in listOf(Settings.ACTION_VOICE_INPUT_SETTINGS, Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) {
+            FilePicking.active = true
+            if (runCatching { page.startActivity(Intent(action)) }.isSuccess) return
+            FilePicking.active = false
+        }
+    }
 
     fun pickPrivateApps(page: SettingsFragment, title: String) {
         val context = page.requireContext()

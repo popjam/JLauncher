@@ -726,7 +726,7 @@ object AssistantSettings {
         "item." to "phoneOnly", "holdOrder" to "phoneOnly", "hidden." to "lists.row.hide", "stat." to "nav", "newStat" to "stats.create",
         "folder" to "phoneOnly", "export" to "phoneOnly", "import" to "phoneOnly", "launcher" to "phoneOnly", "tutorial" to "phoneOnly",
         "appInfo" to "phoneOnly", "version" to "nav", "lastError" to "nav", "update" to "phoneOnly", "app:" to "apps.unhide", "none" to "nav",
-        "section." to "nav", "limits" to "nav", "setup" to "nav", "stats" to "nav", "lists" to "nav", "status" to "nav", "device." to "nav",
+        "section." to "nav", "holdHome" to "phoneOnly", "limits" to "nav", "setup" to "nav", "stats" to "nav", "lists" to "nav", "status" to "nav", "device." to "nav",
         "start" to "lockdown.py", "addTime" to "lockdown.py", "endBreak" to "lockdown.py", "takeBreak" to "lockdown.py", "keepOn" to "lockdown.py",
         "endEarly" to "lockdown.py", "appsAndSites" to "lockdown.py", "accessibility" to "phoneOnly", "t3Lock." to "project-tool",
         "schedule." to "lockdown.py", "schedules" to "lockdown.py", "addSchedule" to "lockdown.py", "place." to "lockdown.places.remove",

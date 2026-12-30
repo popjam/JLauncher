@@ -73,7 +73,7 @@ object T3PageRules {
 
     private val ACTIONS = setOf(
         "learnButton", "chatLook", "memories", "changes", "jobs", "resetAvatar", "waitingJobs", "phoneStatus", "connectPhone", "phoneAlertKey",
-        "testAlert", "connectRaycast", "signOut", "projectIcons",
+        "testAlert", "connectRaycast", "signOut", "projectIcons", "holdHome",
     )
     private val FILLED = setOf("machines", "projects", "options")
 

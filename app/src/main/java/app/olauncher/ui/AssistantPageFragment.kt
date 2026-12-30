@@ -108,6 +108,8 @@ import app.olauncher.helper.VoiceNotes
 import app.olauncher.ui.t3ui.AddScreen
 import app.olauncher.ui.t3ui.HoldAction
 import app.olauncher.ui.t3ui.HoldMenu
+import app.olauncher.ui.t3ui.ReplyMediaViewer
+import app.olauncher.ui.t3ui.T3Overlay
 import app.olauncher.ui.t3ui.T3AddedPage
 import app.olauncher.ui.t3ui.MarkdownView
 import app.olauncher.ui.t3ui.PictureView
@@ -623,14 +625,16 @@ class AssistantPageFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        if (opening) opened(openMic, look)
+        if (opening) opened(openMic, look, openTyping)
     }
 
     private var openMic = true
+    private var openTyping = false
 
-    fun opened(mic: Boolean = true, sight: ScreenSight.Look? = null) {
+    fun opened(mic: Boolean = true, sight: ScreenSight.Look? = null, typing: Boolean = false) {
         if (view == null) {
             openMic = mic
+            openTyping = typing
             look = sight
             opening = true
             return
@@ -640,7 +644,7 @@ class AssistantPageFragment : Fragment() {
         val app = requireContext().applicationContext
         frost.drop()
         if (T3Block.on(app) || T3Gate.cardsOnly(app)) return showDraft()
-        if (mic) {
+        if (mic || typing) {
             AddScreen.drop(app, KEY)
             AddScreen.drop(app, T3QuickRules.DRAFT_KEY)
         }
@@ -665,10 +669,11 @@ class AssistantPageFragment : Fragment() {
             if (view != null) {
                 shown.visibility = View.VISIBLE
                 if (asksMic) bar.record()
+                if (typing) bar.type()
             }
-        }, save = mic && T3QuickStore.screenOnOpen(app), frosted = frosted)
+        }, save = (mic || typing) && T3QuickStore.screenOnOpen(app), frosted = frosted)
         if (records && !(asksMic && hid)) bar.record()
-        openIcons()
+        if (!typing) openIcons() else if (!hid) bar.type()
     }
 
     private fun takeCardText(app: android.content.Context): Boolean {
@@ -681,11 +686,21 @@ class AssistantPageFragment : Fragment() {
         return unseen
     }
 
+    fun type() {
+        if (view == null || blockedUntil != null || unseen.hidden || bar.recording) return
+        bar.type()
+    }
+
     fun press() {
         if (view == null || busy || blockedUntil != null || unseen.hidden) return
-        val state = T3KeyState(overlay = bar.menu?.isShowing == true, listening = bar.recording, transcribing = bar.transcribing || waitingToSend)
-        when (T3QuickRules.press(state)) {
-            T3KeyAction.CLOSE_OVERLAY -> bar.menu?.dismiss()
+        val covered = bar.menu?.isShowing == true || HoldRow.showing || ReplyMediaViewer.showing || T3Overlay.showing
+        when (T3QuickRules.chatPress(bar.recording, bar.transcribing || waitingToSend, sending, covered)) {
+            T3KeyAction.CLOSE_OVERLAY -> {
+                bar.menu?.dismiss()
+                HoldRow.close()
+                ReplyMediaViewer.dismissAll()
+                T3Overlay.closeAll()
+            }
             T3KeyAction.STOP_AND_SEND ->
                 if (SightRules.needsWords(draft, T3QuickStore.chatShot(requireContext()), byKey = true)) whenAdded { if (bar.recording) voiceSend(byKey = true) }
                 else bar.send.performClick()

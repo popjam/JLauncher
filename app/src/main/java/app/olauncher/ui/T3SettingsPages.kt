@@ -339,6 +339,7 @@ internal object T3SettingsPage {
             "learnButton" -> app.olauncher.t3.T3QuickStore.keyCode(context).takeIf { it != 0 }?.let { context.getString(R.string.t3s_key_code, it) }
                 ?: context.getString(R.string.t3s_key_off)
             "chatLook" -> T3AssistantStore.style(context)?.name
+            QuickSheetSettings.HOLD_HOME -> context.getString(if (QuickSheetSettings.holdsHome(context)) R.string.t3s_on else R.string.t3s_off)
             else -> null
         }
     }
@@ -720,6 +721,7 @@ internal object T3SettingsPage {
                 .setPositiveButton(R.string.okay) { _, _ -> resetAvatar(page) }.show()
             "signOut" -> signOut(page)
             "projectIcons" -> projectIcons(page, line)
+            QuickSheetSettings.HOLD_HOME -> QuickSheetSettings.chooseAssistant(page)
             "memories", "changes", "jobs" -> AssistantListPages.open(page, action)
             "waitingJobs" -> waitingJobs(page, line)
             "testAlert" -> testAlert(page)

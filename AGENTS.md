@@ -838,6 +838,7 @@ Behaviours (keep them on every page):
   - Sign-ins (T3, Massage, Claude key) and Android permissions: need James on the phone.
   - The Assistant switch itself and pairing the Mac or TV: turning the assistant's own switch from the PC would defeat it; pairing shows a code to scan.
   - Dragging widgets and the clock on the Classic Home (the other layouts' parts are `home look`), and setting a place's spot on the map by finger: placed by finger on the screen; a place's position can still be set by coordinates with places.edit.
+  - Hold Home (whether JLauncher is the phone's assistant app): Android's own setting and page.
   - Default launcher, tutorial, app info, uninstalling apps and the side key: Android's own screens, or a key press only the phone can learn.
   - Making a report and summarising every journal day: run on the phone and shown there.
   - T3, Massage and newsletter content: their own projects' tools cover them.
@@ -1439,6 +1440,17 @@ It uses the same shared database and command queue as the Mac app (pairing from 
 - A tap on empty space closes it (`PullDismissLayout.tapAway`; about 10dp around anything drawn and the whole box area don't count). A tap on the recording strip leaves the keyboard closed.
 - Time the app behind shows under Glass chat, the overlay or the card still counts for that app (`helper/Behind.kt`, added in `EventLogWrapper.getForegroundStatsByTimestamps`), and a block for it
   closes our window.
+
+### Hold Home
+- Android's digital assistant app is what a held Home button opens, so `QuickSheetActivity` answers `ACTION_ASSIST` (an activity is enough for the role; there is no
+  `VoiceInteractionService`). `held(intent)` goes by the action alone: any app can send it, so nothing is read from its extras.
+- It is the side button set to Glass chat (`T3QuickRules.asked`), through the same checks, whatever `pa.sideButton` says, with the box focused and no recording. The screen picture
+  is taken like the side button's, and the keyboard comes up only after it. Holding Home again, or with the chat already on screen, only puts the cursor back in the box.
+  The card that stands in for a locked chat doesn't record either.
+- Settings › Side button › Hold Home says On while JLauncher is the assistant app; tapping it opens Android's page. Android's setting, so phone only.
+- A press of the side button with the chat already on screen records in that chat, and the next stops and sends (`T3QuickRules.chatPress`); a menu, a held message or a full
+  screen picture is closed first. In Card and Voice note modes the press over JLauncher's own Assistant page still opens those.
+- Testing: `adb shell cmd role add-role-holder android.app.role.ASSISTANT app.olauncher.debug`, then `adb shell input keyevent --longpress KEYCODE_HOME`.
 
 ### The overlay
 - `QuickSheetFragment.overlay()`: the card's compact form, assistant only, on the card's own draft (`quick`), mic and sending. From the bottom: five

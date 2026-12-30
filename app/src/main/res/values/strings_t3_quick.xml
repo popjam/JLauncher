@@ -31,6 +31,9 @@
     <string name="t3s_side_button_opens">Side button opens</string>
     <string name="t3s_opens_overlay">Overlay</string>
     <string name="t3s_screen_on_open">Add screen picture</string>
+    <string name="t3s_hold_home">Hold Home</string>
+    <string name="t3s_on">On</string>
+    <string name="t3s_off">Off</string>
     <string name="t3s_screen_on_open_info">Adds a picture of the screen underneath when the side button opens.</string>
     <string name="t3s_private_apps">Private apps</string>
     <string name="t3s_private_apps_info">Apps the side button doesn\'t take a picture of automatically.</string>

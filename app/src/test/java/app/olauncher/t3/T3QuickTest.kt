@@ -256,4 +256,23 @@ class T3QuickTest {
         assertEquals(T3SideButton.OVERLAY, T3QuickRules.opens(T3SideButton.OVERLAY, cardAsked = false, chatUsable = true, chatHidden = true))
         T3SideButton.entries.forEach { assertEquals(T3SideButton.CARD, T3QuickRules.opens(it, cardAsked = true, chatUsable = true, chatHidden = false)) }
     }
+
+    @Test
+    fun aPressInAnOpenChatRecordsThenSends() {
+        assertEquals(T3KeyAction.START_MIC, T3QuickRules.chatPress(false, false, false, false))
+        assertEquals(T3KeyAction.STOP_AND_SEND, T3QuickRules.chatPress(true, false, false, false))
+        assertEquals(T3KeyAction.STOP_AND_SEND, T3QuickRules.chatPress(true, false, true, false))
+        assertEquals(T3KeyAction.NOTHING, T3QuickRules.chatPress(false, true, false, false))
+        assertEquals(T3KeyAction.NOTHING, T3QuickRules.chatPress(false, false, true, false))
+        assertEquals(T3KeyAction.CLOSE_OVERLAY, T3QuickRules.chatPress(false, false, false, true))
+    }
+
+    @Test
+    fun holdingHomeIsTheSideButtonSetToGlassChat() {
+        T3SideButton.entries.forEach {
+            assertEquals(T3SideButton.GLASS, T3QuickRules.asked(it, held = true, bubble = false))
+            assertEquals(it, T3QuickRules.asked(it, held = false, bubble = false))
+        }
+        assertEquals(T3SideButton.CARD, T3QuickRules.opens(T3SideButton.GLASS, false, chatUsable = true, chatHidden = true))
+    }
 }

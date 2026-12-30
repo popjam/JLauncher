@@ -1,4 +1,6 @@
 # 2026-12-30
+- Holding Home can now open your assistant: the same Glass chat as the side button, ready to type. Turn it on in Side button › Hold Home.
+- With the assistant's chat already open, the side button now starts a voice recording, and pressing it again sends it.
 - Updates that are still being planned now have their own Planning section. They can keep going next to an urgent one, and move to Working once building starts.
 - The side button now opens a see-through Glass chat over the app you're in. Tap empty space to close it, and pick a look under Glass chat style.
 - The assistant's replies now pop up in a speech bubble over whatever app you're in: tap it to open the chat, or swipe it away. On Home, your character says them itself.

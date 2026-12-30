@@ -627,6 +627,8 @@ object ReplyMediaViewer {
 
     private var open: java.lang.ref.WeakReference<Dialog>? = null
 
+    val showing get() = open?.get()?.isShowing == true
+
     fun dismissAll() {
         open?.get()?.let { d -> runCatching { d.dismiss() } }
         open = null

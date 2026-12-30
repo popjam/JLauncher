@@ -179,6 +179,8 @@ internal object HoldRow {
         CellDrag.enable(row, idOf) { shown, id -> saveOrder(context, key, HoldRowOrder.moved(savedOrder(context, key), shown, id)) }
     }
 
+    val showing get() = opened != null
+
     fun close(): Boolean {
         val o = opened ?: return false
         opened = null

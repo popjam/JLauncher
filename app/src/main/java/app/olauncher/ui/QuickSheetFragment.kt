@@ -491,8 +491,9 @@ class QuickSheetFragment : Fragment() {
     // --- Arriving: opened, a press of the key, a share ---
 
     /** The activity got [intent]: [opening] = the sheet wasn't on screen (a fresh open), else a press of the key in it */
-    fun arrived(intent: Intent, opening: Boolean, sight: ScreenSight.Look? = null) {
+    fun arrived(intent: Intent, opening: Boolean, sight: ScreenSight.Look? = null, quiet: Boolean = false) {
         look = sight
+        noMic = quiet
         if (view == null) {
             pending = intent to opening
             return
@@ -509,6 +510,8 @@ class QuickSheetFragment : Fragment() {
         } else press()
     }
 
+    private var noMic = false
+
     private fun openCompact() {
         val app = requireContext().applicationContext
         dropAutoShot()
@@ -522,7 +525,7 @@ class QuickSheetFragment : Fragment() {
         T3QuickStore.setWordsWaiting(app, false)
         bar.text = draft.text
         render()
-        val records = !kept && T3QuickStore.recordOnOpen(app) && !Dictation.active && T3QuickStore.micAllowed(app)
+        val records = !noMic && !kept && T3QuickStore.recordOnOpen(app) && !Dictation.active && T3QuickStore.micAllowed(app)
         showSeen(app, look.also { look = null }, card, records)
     }
 
@@ -618,7 +621,7 @@ class QuickSheetFragment : Fragment() {
         render()
         val kept = T3QuickStore.wordsWaiting(app) && draft.text.isNotBlank()
         T3QuickStore.setWordsWaiting(app, false)
-        val records = fresh && !kept && !assistantLocked && mode == T3QuickMode.NEW && !T3QuickStore.stayOpen(app) && T3QuickStore.recordOnOpen(app) && !Dictation.active && T3QuickStore.micAllowed(app)
+        val records = fresh && !noMic && !kept && !assistantLocked && mode == T3QuickMode.NEW && !T3QuickStore.stayOpen(app) && T3QuickStore.recordOnOpen(app) && !Dictation.active && T3QuickStore.micAllowed(app)
         showSeen(app, looking, root, records)
         // Fresh copies of the inbox and the projects; a reply that was missed takes over only while nothing was done yet
         thread(name = "t3-quick-open") {
