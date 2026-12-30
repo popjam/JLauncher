@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import app.olauncher.alarm.AlarmRun.Phase
@@ -29,7 +30,7 @@ class AlarmService : Service() {
     private var movesFor: Any? = null
     private var filterBefore: Int? = null
     private var warned = false
-    private var away = false
+    private var awaySince = 0L
 
     private val changed: () -> Unit = { apply() }
     private val beat = Runnable { apply() }
@@ -90,11 +91,22 @@ class AlarmService : Service() {
         listen(run)
         if (run.rings) ring(run) else quiet()
         if (run.phase == Phase.WATCHING) warn(run)
-        val left = AlarmHold.due(this, run)
-        if (left && away) front()
-        val justLeft = left && !away
-        away = left
-        main.postDelayed(beat, if (justLeft) LEFT_MS else if (run.rings || run.phase == Phase.ASKING || run.phase == Phase.WATCHING) BEAT_MS else (run.nextAt() - AlarmStore.now()).coerceIn(BEAT_MS, SLOW_MS))
+        val settling = held(run)
+        main.postDelayed(beat, if (settling > 0) settling else if (run.rings || run.phase == Phase.ASKING || run.phase == Phase.WATCHING) BEAT_MS else (run.nextAt() - AlarmStore.now()).coerceIn(BEAT_MS, SLOW_MS))
+    }
+
+    private fun held(run: AlarmRun): Long {
+        if (!AlarmHold.due(this, run)) {
+            awaySince = 0L
+            return 0L
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (awaySince == 0L) awaySince = now
+        val left = SETTLE_MS - (now - awaySince)
+        if (left > 0) return left
+        awaySince = now
+        front()
+        return 0L
     }
 
     private fun entered(run: AlarmRun) {
@@ -207,7 +219,7 @@ class AlarmService : Service() {
         val LOUD = setOf(Phase.RINGING, Phase.ASKING)
         const val BEAT_MS = 1_000L
         const val SLOW_MS = 60_000L
-        const val LEFT_MS = 300L
+        const val SETTLE_MS = 1_500L
         const val WARN_MS = 20_000L
     }
 }

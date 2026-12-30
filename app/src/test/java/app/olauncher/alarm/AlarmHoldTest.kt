@@ -26,6 +26,7 @@ class AlarmHoldTest {
         assertFalse(returns(inCall = true))
         assertFalse(returns(onErrand = true))
         assertFalse(returns(app = "com.android.phone"))
+        assertFalse(AlarmHold.returns(true, false, true, false, false, "app.olauncher", "com.android.phone"))
     }
 
     @Test

@@ -943,7 +943,7 @@ Behaviours (keep them on every page):
   The `alarms.*` numbers that would make one easier are refused while any is held. The assistant may set, change and lock, never stop.
 - A failed check rings again with every task and no snoozes. The volume is put back while it rings. During a call it vibrates once and rings when the call ends. The way out is switching the phone off (James's choice);
   force stop in App info silences it only until Home opens (`AlarmPlanner.started` picks up a ringing or due alarm once per process). More than 30 minutes late (the phone was off) = a missed notice, no ringing.
-- While it rings, the alarm's screen is held in front (`AlarmHold`, rules tested): `AlarmService` brings it back within about a second of being left, `MainActivity.onResume` at once. In front means top-resumed, not resumed:
+- While it rings, the alarm's screen is held in front (`AlarmHold`, rules tested): `AlarmService` brings it back about 1.5 s after being left (sooner and it covers the emergency dialler before its window counts), `MainActivity.onResume` at once. In front means top-resumed, not resumed:
   Android keeps the screen resumed under recent apps. Not while the screen is off,
   during a call, over the emergency dialler, or for up to a minute while its tag task needs NFC switched on or the phone unlocked. Snoozed and the checks after can be left.
 - Home shows the next one from the evening before (`AlarmPages.homeLine`): under the date, or on a small sign under the date board in the scene (`SceneLook.next`).
