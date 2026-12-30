@@ -86,6 +86,29 @@ Decisions (made here):
     (`summaryModel`), saved with the message and sent in `GET /assistant` and in a silent follow-up push. The first push isn't delayed. The phone waits up to 10 s for `short`, then
     shows the first sentences that fit. Only made while a paired phone has the bubble on. Older server or phone = the first sentences.
 
+### After the second opinion on part 3 (these win over 20–28)
+29. Gates (21–23): the notification only checks the T3 lock, so the bubble checks all four itself, on arrival and again on tap: `T3Lock.assistantLocked`, `T3Block.on`, `T3Gate.cardsOnly`,
+    `RowGate.assistantLocked`. An open bubble or face goes at once when one starts or a block screen covers the app. The tap opens `QuickSheetActivity` with its own extra: Glass chat or Chat
+    as set, never the card or a voice note, refused like the side button when locked.
+30. Short version (28): the first push carries `shortPending: "true"` only when a short version is really being made; every other message shows at once. The short version comes as push kind
+    `assistant-short` (`messageId`, `short`), high priority, 30 s to live, which touches neither the notification nor `T3Hold`. The phone waits 3 s, then shows the first sentences, and puts
+    `short` in the open bubble when it comes later. `short` is one plain paragraph. The phone says `replyBubble` on `PUT /device` (on register and when switched).
+31. Screen off removes the text at once (the face may stay); nothing is shown unless the screen is on and unlocked. The hide, one drawn frame and the restore for pictures live inside
+    `ScreenGrab.take`, so every caller has them.
+32. `BubbleFont` gets the missing common signs (`$ £ € @ # _ [ ]` and the like); curly quotes, dashes, ellipsis, bullets, new lines, Markdown and emoji are turned into what it has or
+    left out. Never a `?` that wasn't written. Tested with real-looking messages.
+33. Two tight windows, the bubble's removed on shrink, so touches beside them reach the app. The bubble is at most about a third of the screen high: smaller cells first (as `HomeBubble`),
+    then cut at a sentence or with "...". Below the face when the face is in the upper half. The face keeps clear of the status and navigation bars; its place is a fraction of the height, checked again on rotation.
+34. Read (25 stays for pictures): a swipe marks read only when the open bubble shows the full text, the message has no pictures, sounds, jobs or links to threads, and nothing earlier is unread
+    (`markRead` is a cursor). Otherwise it only removes the bubble.
+35. Which replies (26): the push and the message carry `messageKind` and `replyTo` (the answered `clientRequestId`s); the phone keeps the ids sent from the side button (pruned).
+36. `resolved` for the assistant carries `messageId`; the bubble goes when its message is read, whoever holds the notification, and an older `resolved` leaves a newer bubble. Full screen =
+    no status bar window; the chat is on screen = `AssistantPageFragment.front` or the side button's window. Nothing at all for `appInstalled` or during Bedtime.
+37. Battery: a still face from the kept avatar data (no `AvatarNow.phone()`, no idle motion), one delayed shrink, no extra accessibility events, bitmaps freed.
+38. Settings under a heading "Reply bubble" on Side button: Reply bubble (Off, Side button replies, Replies to me, Every message), Bubble shrinks after (5, 10, 20, 30 seconds, Never), Bubble
+    opens (Glass chat, Chat); the last two faded when Off. In T3 Mod's `settingsPagesPlan.ts` with the phone's own fallback.
+39. Keyboard (27): what opens it today is a tap on the recording strip (`ComposeBar.throwAway(keyboard = true)`); in Glass chat it stays closed, and the box doesn't take focus when a recording ends.
+
 ## Tasks
 - [x] Second opinion on part 2 (Neon)
 - [ ] `short` for long assistant messages (T3 Mod, Mac)
