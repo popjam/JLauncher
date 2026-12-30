@@ -195,7 +195,7 @@ class AlarmListFragment : ListPageFragment() {
         }
         pill("+", getString(R.string.add), true, 0.75f) {
             val start = AlarmStore.soonest(context, now)?.first?.minute ?: AlarmTimes.QUICK.first()
-            Sheet.pickTime(context, getString(R.string.alarm), start) { if (isAdded) set(it) }.show()
+            Sheet.pickTime(context, getString(R.string.alarm), start) { if (isAdded) set(it) }
         }
     }
 
@@ -347,7 +347,7 @@ class AlarmFragment : SettingsBaseFragment() {
             render()
         }
         items += row("alarm.time", getString(R.string.alarm_time), R.string.info_alarm_time, AlarmPages.time(context, alarm.minute)) {
-            Sheet.pickTime(context, getString(R.string.alarm_time), alarm.minute) { m -> edit { AlarmTimes.timed(it, m, it.days, ZonedDateTime.now()) } }.show()
+            Sheet.pickTime(context, getString(R.string.alarm_time), alarm.minute) { m -> edit { AlarmTimes.timed(it, m, it.days, ZonedDateTime.now()) } }
         }
         items += row("alarm.days", getString(R.string.days), R.string.info_alarm_days, AlarmPages.days(context, alarm.days)) { pickDays(alarm) }
         items += row("alarm.tasks", getString(R.string.alarm_tasks), R.string.info_alarm_tasks,

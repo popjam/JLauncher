@@ -217,6 +217,7 @@ class Sheet(val context: Context) : DialogInterface {
     // --- Building it ---
 
     fun show(): Sheet {
+        if (dialog != null) return this
         val dialog = Dialog(context, android.R.style.Theme_Translucent_NoTitleBar)
         this.dialog = dialog
         val root = FrameLayout(context).apply {
