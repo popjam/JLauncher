@@ -10,6 +10,7 @@ import app.olauncher.helper.Lockdown
 import app.olauncher.helper.LockdownSync
 import app.olauncher.helper.LockdownSystem
 import app.olauncher.helper.NotificationHistory
+import app.olauncher.helper.TextMessages
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
@@ -18,6 +19,7 @@ import java.util.concurrent.TimeUnit
 object AssistantSync {
 
     private const val PREFS = "assistant_sync"
+    private val READS = listOf("texts")
 
     private fun store(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -187,18 +189,20 @@ object AssistantSync {
         Tombstones.prune(app, now)
         publish(app, base, now, touched)
         runCatching { NotificationHistory.share(app) }
+        runCatching { TextMessages.sweep(app) }
     }
 
     fun schema(context: Context): JSONObject = JSONObject()
         .put("version", BuildConfig.VERSION_CODE)
         .put("versionName", BuildConfig.VERSION_NAME)
         .put("ops", JSONArray(AssistantOps.names))
+        .put("reads", JSONArray(READS))
         .put("settings", AssistantSettings.export(context))
 
     private var builtAt: MutableMap<String, Long>? = null
 
     private fun schemaDigest(context: Context): String = AssistantRules.hash(
-        listOf(BuildConfig.VERSION_CODE, java.util.Locale.getDefault().toLanguageTag(), AssistantSettings.values(context).toString()).joinToString("|"))
+        listOf(BuildConfig.VERSION_CODE, READS, java.util.Locale.getDefault().toLanguageTag(), AssistantSettings.values(context).toString()).joinToString("|"))
 
     private fun publish(context: Context, base: String, now: Long, touched: Set<String>) {
         val s = store(context)

@@ -518,6 +518,7 @@ object LockdownSync {
     fun syncAssistant(context: Context) {
         if (!linked(context)) return
         val app = context.applicationContext
+        runCatching { TextMessages.serve(app) }
         if (Prefs(app).newsMinutes > 1) android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { pull(app, force = true) } }
         runCatching { AssistantSync.sync(app, "${url(context)}/lockdown/${key(context)}") }
         runCatching { NotificationHistory.share(app, true) }

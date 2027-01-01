@@ -20,7 +20,9 @@ import app.olauncher.helper.AppLocks
 import app.olauncher.helper.Defensive
 import app.olauncher.helper.DefensiveCheck
 import app.olauncher.helper.DefensiveStore
+import app.olauncher.helper.FilePicking
 import app.olauncher.helper.Spending
+import app.olauncher.helper.TextMessages
 import app.olauncher.helper.BlockItems
 import app.olauncher.helper.Breaks
 import app.olauncher.helper.Challenge
@@ -89,6 +91,16 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
 
     /** Whether turning notifications down for good opens the system's page for them straight away */
     internal open val openSettingsWhenDenied = true
+
+    private val askTexts = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        FilePicking.active = false
+        val context = context ?: return@registerForActivityResult
+        if (granted) TextMessages.setOn(context, true)
+        else if (!shouldShowRequestPermissionRationale(Manifest.permission.READ_SMS)) {
+            allowFor(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)))
+        }
+        render()
+    }
 
     internal val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         prefs.lockdownNotification = granted
@@ -1038,6 +1050,16 @@ abstract class LockdownBaseFragment : SettingsBaseFragment() {
             control = Control.Switch(LockdownSync.screenPictures(requireContext())) { on ->
                 LockdownSync.setScreenPictures(requireContext(), on)
                 render()
+            }),
+        rowText("messages", getString(R.string.assistant_texts), null,
+            control = Control.Switch(TextMessages.on(requireContext()) && TextMessages.allowed(requireContext())) { on ->
+                when {
+                    on && !TextMessages.allowed(requireContext()) -> {
+                        FilePicking.active = true
+                        askTexts.launch(Manifest.permission.READ_SMS)
+                    }
+                    else -> { TextMessages.setOn(requireContext(), on); render() }
+                }
             }),
         switch("notifications.on", getString(R.string.assistant_notifications), R.string.info_assistant_notifications,
             NotificationHistory.on(requireContext()) && Spending.isEnabled(requireContext())) { on ->

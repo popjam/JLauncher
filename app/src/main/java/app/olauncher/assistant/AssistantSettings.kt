@@ -767,7 +767,7 @@ object AssistantSettings {
         "addTrigger" to "lockdown.py", "pool" to "lockdown.py", "off." to "lockdown.py", "earn" to "lockdown.py", "every" to "lockdown.py",
         "cap" to "lockdown.py", "reset" to "lockdown.py", "needs" to "lockdown.py", "makeUp" to "lockdown.py", "screenOff" to "lockdown.py",
         "noBreaks" to "nav", "addOff" to "lockdown.py", "auto" to "lockdown.py", "phrase" to "lockdown.py", "changePassword" to "phoneOnly",
-        "setPassword" to "phoneOnly", "recovery" to "phoneOnly", "phone" to "nav", "mac" to "phoneOnly", "tv" to "phoneOnly", "assistant" to "phoneOnly", "screenPictures" to "phoneOnly",
+        "setPassword" to "phoneOnly", "recovery" to "phoneOnly", "phone" to "nav", "mac" to "phoneOnly", "tv" to "phoneOnly", "assistant" to "phoneOnly", "screenPictures" to "phoneOnly", "messages" to "phoneOnly",
         "modifySettings" to "phoneOnly", "dndAccess" to "phoneOnly",
         "addSite" to "lockdown.py", "usageAccess" to "phoneOnly", "noBlocked" to "nav", "noApps" to "nav", "columns" to "nav", "add:" to "limits.set",
         "part.opens." to "phoneOnly", "limitTime" to "limits.set", "limitOpens" to "limits.set", "limitMode" to "limits.set", "limitPause" to "pauses.set", "limitUseFor" to "pauses.set",

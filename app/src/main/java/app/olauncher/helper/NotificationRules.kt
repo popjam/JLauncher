@@ -131,6 +131,17 @@ object NotificationRules {
         return changed.values.toList()
     }
 
+    fun texts(messages: List<Pair<Long, Pair<Long, String>>>): List<String?> {
+        val texts = messages.map { plain(it.second.second) }
+        val codeTalk = messages.indices.filter { CODE_WORD.containsMatchIn(texts[it]) }.groupBy({ messages[it].first }, { messages[it].second.first })
+        return messages.indices.map { i ->
+            val (thread, message) = messages[i]
+            val text = texts[i]
+            val near = codeTalk[thread].orEmpty().any { kotlin.math.abs(it - message.first) < TOGETHER_MS }
+            if (isSecret(text) || onlyCode(text) || near && CODE.containsMatchIn(text)) null else cut(message.second, MAX_MESSAGE, text)
+        }
+    }
+
     fun gone(entry: Entry, state: State, now: Long): Entry? = if (entry.state == State.SHOWING) entry.copy(state = state, goneAt = now) else null
 
     fun expired(at: Long, now: Long, days: Int) = at < now - days * DAY_MS
@@ -190,6 +201,7 @@ object NotificationRules {
     private const val HIDDEN = "••"
     private const val MAX_TITLE = 120
     private const val MAX_TEXT = 500
+    private const val MAX_MESSAGE = 1000
     private const val MANY = 20
     private const val SETTLE_MS = 60_000L
     private const val REOPEN_MS = 5 * 60_000L

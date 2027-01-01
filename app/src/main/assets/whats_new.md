@@ -1,3 +1,6 @@
+# 2027-01-01
+- A new switch, Settings › Lockdown › Devices › Read text messages, lets your assistant read your texts when you ask. It starts off.
+
 # 2026-12-31
 - Lockdown now also closes a blocked app that was already open when JLauncher restarted in the background.
 - Holding Home for Glass chat brings the keyboard up sooner, together with the chat.

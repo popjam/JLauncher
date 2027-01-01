@@ -28,6 +28,16 @@ class Notifications(unittest.TestCase):
     def test_in_help(self):
         self.assertIn("\n  notifications ", J.help_text())
 
+    def test_one_chat_across_apps_in_order(self):
+        db = shared(a=note(HOUR, app="Chat", title="Sam", text="Second", state="opened"), b=note(HOUR * 30, app="Other", title="Book club: Sam", text="First"),
+                    c=note(HOUR, app="Chat", title="Alex", text="No"), d=note(HOUR, app="Chat", hidden=True))
+        code, out, _ = run(["notifications", "--chat", "sam"], db=db)
+        self.assertEqual(0, code)
+        self.assertIn("2 notifications matching sam", out)
+        self.assertIn(N.ONE_SIDE, out)
+        self.assertLess(out.index("First"), out.index("Second"))
+        self.assertNotIn("| No", out)
+
     def test_old_build(self):
         code, out, _ = run(["notifications"], db=phone_db())
         self.assertEqual(2, code)

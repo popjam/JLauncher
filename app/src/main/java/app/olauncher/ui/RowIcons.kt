@@ -93,7 +93,7 @@ internal object RowIcons {
             "auto" to StatIcons.PAUSE, "phrase" to StatIcons.CHAT, "changePassword" to FolderIcons.KEY, "setPassword" to FolderIcons.KEY, "recovery" to StatIcons.LOOP,
             "tap500" to SettingsIcons.GESTURES, "clue" to StatIcons.BULB, "essay" to SettingsIcons.NOTES,
             "widget" to StatIcons.HOME, "greyscale" to HALF, "notification" to BELL, "phone" to StatIcons.PHONE, "mac" to StatIcons.LAPTOP, "tv" to StatIcons.TV, "assistant" to StatIcons.MOOD,
-            "screenPictures" to IMAGE, "notifications.on" to BELL, "notifications.leaveOut" to SettingsIcons.APPS, "notifications.days" to FolderIcons.CALENDAR,
+            "screenPictures" to IMAGE, "messages" to StatIcons.CHAT, "notifications.on" to BELL, "notifications.leaveOut" to SettingsIcons.APPS, "notifications.days" to FolderIcons.CALENDAR,
             "modifySettings" to StatIcons.GEAR, "dndAccess" to StatIcons.SLEEP,
             "addSite" to PLUS, "noBlocked" to FolderIcons.LIST, "usageAccess" to StatIcons.SCREEN, "noApps" to FolderIcons.LIST, "add:" to PLUS, "limit:" to CLOCK,
             "limitTime" to CLOCK, "limitOpens" to FolderIcons.PLAY, "limitMode" to StatIcons.LOCK, "limitPause" to StatIcons.PAUSE, "limitUseFor" to CLOCK, "limitLockdown" to StatIcons.LOCK,

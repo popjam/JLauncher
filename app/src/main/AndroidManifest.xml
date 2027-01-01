@@ -47,6 +47,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <!--Lockdown's ongoing notification-->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!--Only for grayscale during lockdown; granted once over adb, never asked for-->
@@ -224,6 +226,9 @@
         <receiver
             android:name=".helper.NotificationTestReceiver"
             android:exported="true" />
+        <receiver
+            android:name=".helper.TextAnswerReceiver"
+            android:exported="false" />
         <receiver
             android:name=".helper.NotificationShareReceiver"
             android:exported="false" />

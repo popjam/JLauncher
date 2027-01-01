@@ -105,6 +105,19 @@ over 30 s past its sent time, or an id already used, is ignored; 404/410 = too l
 `state`: `showing`, `opened`, `dismissed`, `snoozed`, `gone`. `hidden: true` has no title or text. The phone PATCHes changed items (`items/<id>`, null = deleted)
 with `meta`, and PUTs the whole after it was turned off or the pairing changed. `meta.at` = when the phone last shared. The PC deletes items older than `meta.days`.
 
+## Texts
+Text messages are read only when asked, outside the command queue, so nothing is kept in either side's change log.
+- `/assistant/texts/ask/<id>` (PC writes) = `{id, at, expiresAt, since?, with?, limit?}`, then the `assistant-sync` push (`phone-wake`). The phone only reads it
+  on that push. Past `expiresAt` (2 minutes' grace) it is deleted unanswered.
+- `/assistant/texts/answer/<id>` (phone writes, and removes the ask in the same PATCH) = `{at, ok, error?}` with `error` `assistant-off|off|permission|failed`, or
+  `{at, ok: true, mode, since, names, more?, conversations?, conversation?, messages?}`. `mode` `list`: `conversations[]` `{people: [{number, name?}], count, unread, last}`;
+  `thread`: `conversation`, `messages[]` oldest first `{at, mine, text? | hidden, picture?, unread?, from?}`; `several` and `none`: the conversations that fit `with`.
+- The PC deletes the answer and the ask as soon as it has read them or given up, and sweeps old ones before asking. The phone deletes an unread answer after
+  3 minutes (an inexact alarm, later in Doze; tried again with the next sync), and everything under `/assistant/texts` when the switch goes off.
+- `/assistant/schema/reads` = `["texts"]` says the build can answer; without it no answer means an old build.
+- It is not encrypted beyond HTTPS: while it is there, anyone with the database address and pairing key, and the Firebase project's owner, can read it, and the
+  pairing key alone is enough to ask while the switch is on.
+
 ## State areas
 - Rebuilt at most every 10 minutes (apps, limits, lists, places, people, money), Tama every 30, place suggestions
   hourly; the areas an applied command touches are rebuilt at once. The schema is rebuilt only when a digest of the
