@@ -1,5 +1,6 @@
 # 2027-01-02
 - In your assistant's chat, a question you set to Remind me later now goes away until its time, then comes back with a notification.
+- Your screen time reaches your assistant again for its evening check. It had stopped on 29 December after you watched Stremio on the TV.
 
 # 2027-01-01
 - A new switch, Settings › Lockdown › Devices › Read text messages, lets your assistant read your texts when you ask. It starts off.

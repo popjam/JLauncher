@@ -726,6 +726,9 @@ Behaviours (keep them on every page):
   habits, `lockable` app groups (30+ min on a day, never-suggested apps left out), shopping apps; sent at most every
   30 minutes when changed, deleted when Defensive mode is turned off. Answers go to `defensiveAnswers/<id>`
   (`{pick, label, at}`, -1 = Not now), kept until sent.
+- App names used as keys there go through `DbKey.of` (tested): the database refuses a whole write (HTTP 400) when one key has `. $ # [ ] /`. `defensive.py` decodes them
+  (`read_usage`). Anything else that sends names as keys must do the same. A TV app missing from `tv-time.py`'s `APPS` arrives as its package, dots included.
+- `jlauncher phone` gives when each section last changed, not when the phone last looked: an unchanged section isn't sent again. The digest's own time is its "Phone use" line.
 - PC → phone: `/lockdown/<key>/defensive` `{suggestion: {id, at, expires, habit, title, body, options: [{label, fix}]}}`,
   read every 10 minutes while the phone is used and Defensive mode is on. Fixes: `lock` {pkgs, days 1–7} (app, spend),
   `lockdown` {minutes 30–240} (screen), `overnight` {days 1–14} (late, morning: every night 10 pm to 9 am, kept in

@@ -82,7 +82,7 @@ object Defensive {
             val day = JSONObject()
             if (Habit.SCREEN in habits) signals.totals[d]?.let { day.put("screen", minutes(it)) }
             if (Habit.APP in habits) signals.apps[d]?.filterValues { it >= APP_FLOOR_MS }?.takeIf { it.isNotEmpty() }?.let { apps ->
-                day.put("apps", JSONObject().apply { apps.toList().sortedByDescending { it.second }.forEach { (n, ms) -> put(n, minutes(ms)) } })
+                day.put("apps", JSONObject().apply { apps.toList().sortedByDescending { it.second }.forEach { (n, ms) -> put(DbKey.of(n), minutes(ms)) } })
             }
             if (Habit.LATE in habits || Habit.MORNING in habits) signals.nights[d]?.let { n ->
                 if (Habit.LATE in habits) day.put("late", minutes(n.lateMs)).put("bed", clock(n.bedtime.toLocalTime()))
@@ -97,7 +97,7 @@ object Defensive {
             .put("habits", JSONArray(Habit.values().filter { it in habits }.map { it.id }))
             .put("days", days)
             .put("lockable", JSONObject().apply {
-                if (Habit.APP in habits) signals.lockable.toSortedMap().forEach { (n, pkgs) -> put(n, JSONArray(pkgs)) }
+                if (Habit.APP in habits) signals.lockable.toSortedMap().forEach { (n, pkgs) -> put(DbKey.of(n), JSONArray(pkgs)) }
             })
             .put("weekLimitCents", if (Habit.SPEND in habits) signals.weekLimitCents else 0L)
             .put("shopApps", JSONArray().apply {

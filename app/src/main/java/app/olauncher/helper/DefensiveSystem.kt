@@ -213,7 +213,9 @@ object DefensiveCheck {
                 Defensive.digest(signals(app, habits), habits, ZoneId.systemDefault().id, now).toString()
             }.getOrNull() ?: return@thread
             if (strip(DefensiveStore.sentDigest(app)) == strip(text)) return@thread
-            if (runCatching { LockdownSync.request(app, "PUT", "$base/usage.json", text) }.isSuccess) DefensiveStore.setDigestSent(app, text)
+            runCatching { LockdownSync.request(app, "PUT", "$base/usage.json", text) }
+                .onSuccess { DefensiveStore.setDigestSent(app, text) }
+                .onFailure { android.util.Log.w("Defensive", "digest not sent: ${it.message}") }
         }
     }
 
