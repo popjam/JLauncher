@@ -164,6 +164,11 @@ object T3AssistantStore {
     }
 
     fun requests(context: Context): List<T3Item> {
+        val now = System.currentTimeMillis()
+        return allRequests(context).filterNot { T3Inbox.snoozed(it, now) }
+    }
+
+    fun allRequests(context: Context): List<T3Item> {
         val all = chat(context)?.requests.orEmpty()
         if (all.isEmpty()) return all
         return T3ChatRequests.shown(all, T3CardMemory.gone() + T3Held.waitingKeys(context))

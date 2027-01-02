@@ -1642,8 +1642,8 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   items out and gives `assistant.requests` (counted in the row's and badge's unread); `GET /assistant` has them in `requests`,
   oldest first (none on an older server). One card shows above the reply box ("1 of 2"): password, yes/no, approval, quiz
   or waiting (Done, Open), with a bright orange strip on top. It folds to one line (a tap on the strip or card top; the
-  line opens the next one); holding the line or that top gives Remind me later (the inbox's snooze; not yes/no or
-  password) and Drop this question (quiz, yes/no, password; `POST /items/drop`, never dismiss, which ends the job). Fold,
+  line opens the next one); holding the line or that top gives Remind me later (the inbox's snooze: the card is
+  hidden and counted nowhere until its time, `T3AssistantStore.requests`; `allRequests` has it too; not yes/no or password) and Drop this question (quiz, yes/no, password; `POST /items/drop`, never dismiss, which ends the job). Fold,
   order and remind rules are `t3/T3ChatCards.kt`, ported from T3 Mod's `assistantCards.ts` and tested like it; change both.
   Folds are kept in prefs `t3cardfolds`; nothing folds during lockdown. `cardView.open` says whether a card is open.
 - Job cards (`ui/t3ui/JobCardView.kt`): `jobs` on a message draw one card each under it, art from `assets/t3/card_art.json`
@@ -1655,7 +1655,7 @@ It uses the same shared database and command queue as the Mac app (pairing from 
   in the card and keeps what was typed. Its password boxes use `SecretBoxes` like the password page (same key, time limit and wiping; `AssistantCardView.start`/`stop` from the page).
 - Their pushes carry `assistant: "true"` and the item's `key` and use the assistant's one notification (message and card
   replace each other; `resolved` clears it only while that item is the one shown): Allow/Deny and Snooze, never Reply.
-  Swiping or snoozing leaves the card.
+  Swiping leaves the card; snoozing hides it until its time.
 - During lockdown the page still opens while a password, yes/no or approval card waits, showing only those cards (no
   chat, no reply box, nothing marked read), and closes when the last one is answered. A T3 lock with "Lock Personal
   Assistant" on shuts the cards too: the page is refused, their notifications are held, and the items count as the

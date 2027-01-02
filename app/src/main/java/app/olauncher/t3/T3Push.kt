@@ -584,7 +584,7 @@ class T3ActionReceiver : BroadcastReceiver() {
                 val decision = intent.getStringExtra(T3Push.EXTRA_DECISION) ?: return
                 val pending = goAsync()
                 fun hold(state: T3OutState): T3Outgoing {
-                    val item = (T3Sync.rawItems(app) + T3AssistantStore.requests(app)).firstOrNull { it.threadId == threadId && it.requestId == request }
+                    val item = (T3Sync.rawItems(app) + T3AssistantStore.allRequests(app)).firstOrNull { it.threadId == threadId && it.requestId == request }
                         ?: T3HeldRules.item(threadId, request, key, env, machine, intent.getStringExtra(T3Push.EXTRA_TITLE).orEmpty(), intent.getStringExtra(T3Push.EXTRA_ICON))
                     return T3Held.holdApproval(app, item, decision, null, state)
                 }

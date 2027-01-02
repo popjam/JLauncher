@@ -169,7 +169,7 @@ object T3Sync {
                 val asked = refreshRequests(app, json)
                 if (before != json || wasFailing || asked) changed()
                 val items = cached(app)
-                val every = items + T3AssistantStore.requests(app)
+                val every = items + T3AssistantStore.allRequests(app)
                 SecretMemory.keepRequests(every)
                 main.post { QuizSession.sweep(app, every, before) }
                 if (store.fcmSent == null) T3Push.register(app)
@@ -197,7 +197,7 @@ object T3Sync {
         return T3AssistantStore.chat(app)?.requestsJson != before
     }
 
-    fun everyItem(context: Context): List<T3Item> = cached(context) + T3AssistantStore.requests(context)
+    fun everyItem(context: Context): List<T3Item> = cached(context) + T3AssistantStore.allRequests(context)
 
     /** The server no longer knows this phone's token (it was removed there): sign out here too */
     fun signedOut(context: Context) {

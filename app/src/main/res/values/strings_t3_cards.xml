@@ -15,7 +15,6 @@
     <string name="t3j_line_quiz">Quiz: %1$d of %2$d answered</string>
     <string name="t3j_line_title">%1$s: %2$s</string>
     <string name="t3j_line_closes">closes %1$s</string>
-    <string name="t3j_line_reminder">%1$s: reminder %2$s</string>
     <string name="t3j_line_several">%1$d questions waiting</string>
     <string name="t3j_remind_later">Remind me later</string>
     <string name="t3j_drop_this">Drop this question</string>

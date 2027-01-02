@@ -86,9 +86,6 @@ internal object AssistantCards {
         if (items.size > 1) return AssistantCardView.Line("question", items.size, context.getString(R.string.t3j_line_several, items.size), null)
         fun made(words: String, side: String? = null) = AssistantCardView.Line(icon(item), 1, words, side)
         val named = word(context, item)
-        item.snoozedUntil?.takeIf { T3ChatCards.isSnoozedAt(it, now) }?.let { T3Inbox.millis(it) }?.let {
-            return made(context.getString(R.string.t3j_line_reminder, named, Formats.time(context, it)))
-        }
         val closes = T3Inbox.millis(item.closesAt)?.takeIf { it > now }
         if (closes != null && (item.kind == T3Kind.YESNO || item.kind == T3Kind.SECRET))
             return made(named, context.getString(R.string.t3j_line_closes, Formats.time(context, closes)))

@@ -107,7 +107,7 @@ object T3ChatCards {
         if (fold?.folded == true && fold.until != snoozedUntil && isSnoozedAt(snoozedUntil, nowMs)) cardFold(true, snoozedUntil, nowMs) else fold
 
     fun waitingOrder(cards: List<WaitingCard>, nowMs: Long): List<WaitingCard> =
-        cards.sortedWith(compareBy<WaitingCard> { if (isSnoozedAt(it.snoozedUntil, nowMs)) 1 else 0 }.thenBy { it.at })
+        cards.filterNot { isSnoozedAt(it.snoozedUntil, nowMs) }.sortedBy { it.at }
 
     fun nextCard(cards: List<WaitingCard>, lastKey: String?): WaitingCard? {
         if (cards.isEmpty()) return null

@@ -57,19 +57,18 @@ class T3ChatCardsTest {
     }
 
     @Test
-    fun waitingCardsTakeTurnsPostponedLast() {
-        val cards = T3ChatCards.waitingOrder(
-            listOf(
-                WaitingCard("postponed", "2026-12-28T01:00:00Z", later),
-                WaitingCard("new", "2026-12-28T03:00:00Z"),
-                WaitingCard("old", "2026-12-28T02:00:00Z", earlier),
-            ),
-            now,
+    fun waitingCardsTakeTurnsAndPostponedOnesAreHiddenUntilDue() {
+        val waiting = listOf(
+            WaitingCard("postponed", "2026-12-28T01:00:00Z", later),
+            WaitingCard("new", "2026-12-28T03:00:00Z"),
+            WaitingCard("old", "2026-12-28T02:00:00Z", earlier),
         )
-        assertEquals(listOf("old", "new", "postponed"), cards.map { it.key })
+        val cards = T3ChatCards.waitingOrder(waiting, now)
+        assertEquals(listOf("old", "new"), cards.map { it.key })
+        assertEquals(listOf("postponed", "old", "new"), T3ChatCards.waitingOrder(waiting, now + 3_600_001).map { it.key })
         assertEquals("old", T3ChatCards.nextCard(cards, null)?.key)
         assertEquals("new", T3ChatCards.nextCard(cards, "old")?.key)
-        assertEquals("old", T3ChatCards.nextCard(cards, "postponed")?.key)
+        assertEquals("old", T3ChatCards.nextCard(cards, "new")?.key)
         assertNull(T3ChatCards.nextCard(emptyList(), "old"))
     }
 

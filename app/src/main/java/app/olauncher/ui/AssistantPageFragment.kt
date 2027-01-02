@@ -1294,7 +1294,7 @@ class AssistantPageFragment : Fragment() {
     private fun timeCards(app: android.content.Context, now: Long) {
         handler.removeCallbacks(redrawCards)
         if (!isResumed) return
-        val next = T3AssistantStore.requests(app).flatMap { listOf(it.snoozedUntil, it.closesAt) }
+        val next = T3AssistantStore.allRequests(app).flatMap { listOf(it.snoozedUntil, it.closesAt) }
             .mapNotNull { T3Inbox.millis(it) }.filter { it > now }.minOrNull() ?: return
         handler.postDelayed(redrawCards, next - now + 200)
     }
