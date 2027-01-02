@@ -1,3 +1,6 @@
+# 2027-01-02
+- Your screen time reaches your assistant again for its evening check. It had stopped on 29 December after you watched Stremio on the TV.
+
 # 2027-01-01
 - A new switch, Settings › Lockdown › Devices › Read text messages, lets your assistant read your texts when you ask. It starts off.
 

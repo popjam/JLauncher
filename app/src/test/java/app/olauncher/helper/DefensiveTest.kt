@@ -119,6 +119,15 @@ class DefensiveTest {
         assertEquals("com.reddit.frontpage", d.getJSONObject("lockable").getJSONArray("Reddit").getString(0))
     }
 
+    @Test fun digestTakesAnAppKnownOnlyByItsPackage() {
+        val day = LocalDate.of(2026, 12, 29)
+        val signals = Defensive.Signals(day, emptyMap(), mapOf(day to mapOf("com.stremio.one" to 2 * 3_600_000L)),
+            mapOf("com.stremio.one" to listOf("com.stremio.one")), emptyMap(), emptyMap(), 0L, emptyMap())
+        val d = Defensive.digest(signals, setOf(Habit.APP), "UTC", 0L)
+        assertEquals(120, d.getJSONObject("days").getJSONObject("2026-12-29").getJSONObject("apps").getInt("com%2Estremio%2Eone"))
+        assertEquals("com.stremio.one", d.getJSONObject("lockable").getJSONArray("com%2Estremio%2Eone").getString(0))
+    }
+
     @Test fun digestDropsOldDays() {
         val signals = Defensive.Signals(today, totals = mapOf(today to hour, today.minusDays(20) to hour))
         val days = Defensive.digest(signals, all, "UTC", now).getJSONObject("days")
