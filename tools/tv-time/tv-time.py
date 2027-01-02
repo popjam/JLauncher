@@ -55,6 +55,7 @@ APPS = {
     "org.jellyfin.androidtv": "Jellyfin",
     "org.xbmc.kodi": "Kodi",
     "com.spotify.tv.android": "Spotify",
+    "com.stremio.one": "Stremio",
     "tv.twitch.android.app": "Twitch",
     "tv.twitch.android.viewer": "Twitch",
     "com.apple.atve.androidtv.appletv": "Apple TV",
@@ -352,6 +353,7 @@ def summarise(out_path):
         if stamp in seen:
             continue
         seen.add(stamp)
+        app = APPS.get(app, app)
         date, clock = stamp[:10], stamp[11:16]
         day = days.setdefault(date, {"minutes": 0, "first": clock, "last": clock, "apps": {}, "_spans": []})
         day["minutes"] += 1

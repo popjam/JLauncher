@@ -758,6 +758,9 @@ def cmd_phone(ctx):
         lines.append("Assistant changes are on.")
     if p.get("updatedAt"):
         lines.append("Last lockdown update from the phone: %s." % L.when(int(p["updatedAt"]), now))
+    digest = ctx.get("usage/at")
+    if isinstance(digest, (int, float)):
+        lines.append("Phone use for the evening check: last sent %s." % L.when(int(digest), now))
     schema = ctx.get("assistant/schema") or {}
     ops, _ = ctx.ops
     if schema:
@@ -775,7 +778,7 @@ def cmd_phone(ctx):
         s = states.get(area)
         if isinstance(s, dict) and s:
             counts = ", ".join("%s %d" % (k, len(v)) for k, v in s.items() if isinstance(v, (list, dict)) and k not in ("hash",))
-            lines.append("%s: shared %s%s." % (TITLES.get(area, area), L.when(int(s["at"]), now) if s.get("at") else "(no time)", " (%s)" % counts if counts else ""))
+            lines.append("%s: last changed %s%s." % (TITLES.get(area, area), L.when(int(s["at"]), now) if s.get("at") else "(no time)", " (%s)" % counts if counts else ""))
         else:
             lines.append("%s: not shared yet." % TITLES.get(area, area))
     print("\n".join(lines))

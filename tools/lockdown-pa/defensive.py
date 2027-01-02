@@ -5,6 +5,7 @@ import json
 import os
 import re
 import sys
+from urllib.parse import unquote
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lockdown as L
@@ -152,6 +153,17 @@ def build(spec, usage, now, state, force=False, where="both"):
 
 # --- Reading the usage ---
 
+def read_usage(db):
+    usage = db.get("usage")
+    if not isinstance(usage, dict):
+        return usage
+    plain = lambda names: {unquote(n): v for n, v in names.items()}
+    usage = dict(usage)
+    usage["days"] = {d: dict(day, apps=plain(day["apps"])) if day.get("apps") else day for d, day in (usage.get("days") or {}).items()}
+    usage["lockable"] = plain(usage.get("lockable") or {})
+    return usage
+
+
 def usage_lines(usage, now, state, live=None):
     out = []
     zone = zone_of(usage)
@@ -268,7 +280,7 @@ def cmd_usage(db, args):
     state = load_state()
     if take_answers(db, state):
         save_state(state)
-    usage = db.get("usage")
+    usage = read_usage(db)
     if not usage:
         print("No usage from the phone. Defensive mode is off, or the phone hasn't sent it yet.")
         return 2
@@ -290,7 +302,7 @@ def check_switch(db):
 
 def cmd_suggest(db, args):
     check_switch(db)
-    usage = db.get("usage")
+    usage = read_usage(db)
     if not usage:
         raise L.Refused("No usage from the phone, so nothing to check against.")
     now = L.now_ms()
@@ -317,7 +329,7 @@ def cmd_answers(db, args):
     state = load_state()
     if take_answers(db, state):
         save_state(state)
-    print("\n".join(history_lines(state, L.now_ms(), zone_of(db.get("usage")))))
+    print("\n".join(history_lines(state, L.now_ms(), zone_of(read_usage(db)))))
     return 0
 
 

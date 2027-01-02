@@ -501,7 +501,7 @@ class Reading(unittest.TestCase):
         code, out, _ = run(["phone"], db=db)
         self.assertEqual(code, 0, out)
         self.assertIn("takes %d of the %d assistant actions (not yet: money.purchase.add); 1 settings." % (len(OPS) - 1, len(OPS)), out)
-        self.assertIn("Places: shared today", out)
+        self.assertIn("Places: last changed today", out)
         self.assertIn("Projects: not shared yet.", out)
         db = phone_db(assistantOn=False)
         del db.data["assistant"]

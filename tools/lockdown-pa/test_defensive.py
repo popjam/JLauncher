@@ -92,6 +92,15 @@ class DefensiveTest(unittest.TestCase):
         stale = "\n".join(D.usage_lines(usage(at=NOW - 3 * L.DAY), NOW, {}))
         self.assertIn("STALE", stale)
 
+    def test_encoded_names_read_back(self):
+        sent = usage(days={"2025-12-21": {"apps": {"com%2Estremio%2Eone": 90, "Reddit": 10}}, "2025-12-20": {"screen": 5}},
+                     lockable={"com%2Estremio%2Eone": ["com.stremio.one"]})
+        read = D.read_usage(type("Db", (), {"get": lambda self, path: sent})())
+        self.assertEqual({"com.stremio.one": 90, "Reddit": 10}, read["days"]["2025-12-21"]["apps"])
+        self.assertEqual({"screen": 5}, read["days"]["2025-12-20"])
+        self.assertEqual({"com.stremio.one": ["com.stremio.one"]}, read["lockable"])
+        self.assertIsNone(D.read_usage(type("Db", (), {"get": lambda self, path: None})()))
+
     def test_usage_lines_skip_habits_off(self):
         lines = "\n".join(D.usage_lines(usage(habits=["app"]), NOW, {}))
         self.assertNotIn("Spending", lines)
